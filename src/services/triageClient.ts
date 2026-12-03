@@ -21,7 +21,15 @@ function saveLocalSession(sessionId: string, handoff: HandoffSummary): void {
   }
 }
 
+function isStaticOnlyHost(): boolean {
+  if (typeof window === 'undefined') return false;
+  const { hostname, port, protocol } = window.location;
+  if (protocol === 'file:' || hostname.endsWith('github.io')) return true;
+  return hostname === '127.0.0.1' && port !== '5185' && port !== '8787';
+}
+
 export async function checkBackendHealth(): Promise<boolean> {
+  if (isStaticOnlyHost()) return false;
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 2000);
@@ -39,26 +47,28 @@ export async function runTriageTurn(req: TriageRequest): Promise<{
   response: TriageResponse;
   usedOfflineFallback: boolean;
 }> {
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5500);
-    const res = await fetch('/api/triage', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: controller.signal,
-      body: JSON.stringify(req),
-    });
-    clearTimeout(timer);
+  if (!isStaticOnlyHost()) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5500);
+      const res = await fetch('/api/triage', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify(req),
+      });
+      clearTimeout(timer);
 
-    if (res.ok) {
-      const response = (await res.json()) as TriageResponse;
-      if (response.phase === 'result') {
-        saveLocalSession(response.sessionId, response.handoffSummary);
+      if (res.ok) {
+        const response = (await res.json()) as TriageResponse;
+        if (response.phase === 'result') {
+          saveLocalSession(response.sessionId, response.handoffSummary);
+        }
+        return { response, usedOfflineFallback: false };
       }
-      return { response, usedOfflineFallback: false };
+    } catch {
+      // Offline or backend unavailable -> fall through cleanly to on-device clinical engine
     }
-  } catch {
-    // Offline or backend unavailable -> fall through cleanly to on-device clinical engine
   }
 
   const localResult = evaluateClinicalTriage(req);
@@ -75,16 +85,18 @@ export async function runTriageTurn(req: TriageRequest): Promise<{
 }
 
 export async function fetchSavedSessions(): Promise<StoredSessionRecord[]> {
-  try {
-    const res = await fetch('/api/sessions');
-    if (res.ok) {
-      const data = (await res.json()) as { sessions?: StoredSessionRecord[] };
-      if (Array.isArray(data.sessions) && data.sessions.length > 0) {
-        return data.sessions;
+  if (!isStaticOnlyHost()) {
+    try {
+      const res = await fetch('/api/sessions');
+      if (res.ok) {
+        const data = (await res.json()) as { sessions?: StoredSessionRecord[] };
+        if (Array.isArray(data.sessions) && data.sessions.length > 0) {
+          return data.sessions;
+        }
       }
+    } catch {
+      // Fallback to localStorage
     }
-  } catch {
-    // Fallback to localStorage
   }
 
   try {
