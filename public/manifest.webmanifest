@@ -1,0 +1,17 @@
+{
+  "name": "Aarogya Mitra",
+  "short_name": "Aarogya Mitra",
+  "description": "Voice-first multilingual rural clinical symptom triage and ASHA navigation companion.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f6f8f5",
+  "theme_color": "#0f5c4d",
+  "icons": [
+    {
+      "src": "./favicon.png",
+      "sizes": "256x256",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

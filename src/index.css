@@ -1,0 +1,64 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    color-scheme: light;
+    --bg-canvas: #f6f8f5;
+    --bg-card: #ffffff;
+    --ink-primary: #15221f;
+    --ink-muted: #52635e;
+    --border-soft: #dce5df;
+    --clinic-teal: #0f5c4d;
+    --clinic-herb: #1f7a68;
+    --clinic-mint: #e6f3ee;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
+    font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-image:
+      radial-gradient(circle at 12% 10%, rgba(31, 122, 104, 0.08), transparent 36%),
+      radial-gradient(circle at 88% 85%, rgba(15, 92, 77, 0.07), transparent 40%);
+  }
+}
+
+.font-display {
+  font-family: 'Fraunces', Georgia, serif;
+}
+
+.font-mono-tech {
+  font-family: 'JetBrains Mono', monospace;
+}
+
+.clinic-card {
+  background: #ffffff;
+  border: 1.5px solid #dce5df;
+  border-radius: 22px;
+  box-shadow: 0 10px 30px -12px rgba(15, 92, 77, 0.09);
+}
+
+@keyframes pulseRing {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.7;
+  }
+  70% {
+    transform: scale(1.25);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.25);
+    opacity: 0;
+  }
+}
+
+.mic-pulse-ring {
+  animation: pulseRing 1.8s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+}

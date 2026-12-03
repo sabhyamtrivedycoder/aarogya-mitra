@@ -1,0 +1,11 @@
+node_modules
+dist
+server/data/sessions.json
+.env
+.env.local
+*.tsbuildinfo
+android/.gradle
+android/local.properties
+android/app/build
+android/build
+android/app/src/main/assets/www
