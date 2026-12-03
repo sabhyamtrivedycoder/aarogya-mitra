@@ -20,7 +20,13 @@ import {
   Stethoscope,
   UserCheck,
 } from 'lucide-react';
-import { STATE_GREETINGS, findGreeting, findLanguageOption } from '../../shared/regions';
+import {
+  CHRONIC_CONDITION_OPTIONS,
+  COMMON_ALLERGY_OPTIONS,
+  STATE_GREETINGS,
+  findGreeting,
+  findLanguageOption,
+} from '../../shared/regions';
 import type { AgeGroup, BodyAreaId, LanguageMode, PatientProfile } from '../../shared/types';
 import { isVoiceInputSupported, startVoiceCapture } from '../services/voiceService';
 
@@ -31,6 +37,7 @@ interface HomeScreenProps {
   patient: PatientProfile;
   onChangePatient: (next: PatientProfile) => void;
   onStartConsultation: (initialText: string, bodyArea?: BodyAreaId | null) => void;
+  onOpenAuth: () => void;
 }
 
 const QUICK_BODY_CARDS: Array<{
@@ -99,7 +106,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   patient,
   onChangePatient,
   onStartConsultation,
+  onOpenAuth,
 }) => {
+  const [showRiskVault, setShowRiskVault] = useState(false);
   const greeting = findGreeting(regionId);
   const langOpt = findLanguageOption(language);
   const activeLocale = langOpt.speechLocale || greeting.speechLocale;
@@ -268,7 +277,90 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               >
                 {patient.isPregnant ? 'Pregnant: Yes (High Care)' : 'Pregnant?'}
               </button>
+
+              <button
+                type="button"
+                onClick={() => setShowRiskVault((prev) => !prev)}
+                className="px-3 py-1.5 rounded-full text-xs font-semibold border border-[#b7dccd] bg-[#ecfdf5] text-[#059669] cursor-pointer"
+              >
+                {showRiskVault
+                  ? 'Hide Conditions & Allergies'
+                  : `Conditions / Allergies (${patient.chronicConditions.length + (patient.allergies?.length ?? 0)})`}
+              </button>
+
+              <button
+                type="button"
+                onClick={onOpenAuth}
+                className="px-3 py-1.5 rounded-full text-xs font-semibold border border-[#dce5df] bg-white text-[#0F172A] hover:border-[#059669] cursor-pointer"
+              >
+                Google / Apple / Phone Vault
+              </button>
             </div>
+
+            {showRiskVault && (
+              <div className="pt-2 border-t border-[#e5ede8] space-y-2.5">
+                <div>
+                  <p className="text-[11px] font-semibold text-[#52635e] mb-1">
+                    Existing Conditions (escalates safety checks automatically):
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {CHRONIC_CONDITION_OPTIONS.map((cond) => {
+                      const active = patient.chronicConditions.includes(cond);
+                      return (
+                        <button
+                          key={cond}
+                          type="button"
+                          onClick={() => {
+                            const next = active
+                              ? patient.chronicConditions.filter((c) => c !== cond)
+                              : [...patient.chronicConditions, cond];
+                            onChangePatient({ ...patient, chronicConditions: next });
+                          }}
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-medium border cursor-pointer ${
+                            active
+                              ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                              : 'bg-white text-[#41534e] border-[#dce5df]'
+                          }`}
+                        >
+                          {cond}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <p className="text-[11px] font-semibold text-[#52635e] mb-1">
+                    Known Drug / Food Allergies:
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {COMMON_ALLERGY_OPTIONS.map((allergy) => {
+                      const currentAllergies = patient.allergies ?? [];
+                      const active = currentAllergies.includes(allergy);
+                      return (
+                        <button
+                          key={allergy}
+                          type="button"
+                          onClick={() => {
+                            const next = active
+                              ? currentAllergies.filter((a) => a !== allergy)
+                              : [...currentAllergies, allergy];
+                            onChangePatient({ ...patient, allergies: next });
+                          }}
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-medium border cursor-pointer ${
+                            active
+                              ? 'bg-[#DC2626] text-white border-[#DC2626]'
+                              : 'bg-white text-[#41534e] border-[#dce5df]'
+                          }`}
+                        >
+                          {allergy}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Big Microphone (128px) & Text Entry Bar */}

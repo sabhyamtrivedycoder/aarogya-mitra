@@ -810,6 +810,68 @@ export function evaluateClinicalTriage(req: TriageRequest): TriageResponse {
 
   const assessment = buildDifferentials(signals, durationDays, req, redFlags);
 
+  // Universal Chronic Condition & Allergy Anti-Misdiagnosis Guardrails
+  const chronic = req.patient.chronicConditions || [];
+  const allergies = req.patient.allergies || [];
+  const signalIds = new Set(signals.map((s) => s.id));
+  const chronicLower = chronic.map((c) => c.toLowerCase());
+  const hasDiabetesOrHeartOrBp = chronicLower.some(
+    (c) => c.includes('diabetes') || c.includes('heart') || c.includes('bp') || c.includes('hypertension'),
+  );
+  const hasAsthma = chronicLower.some((c) => c.includes('asthma'));
+  const hasSickleOrAnemia = chronicLower.some((c) => c.includes('sickle') || c.includes('anemia'));
+  const hasKidney = chronicLower.some((c) => c.includes('kidney'));
+
+  if (assessment.triageLevel !== 'emergency') {
+    if (hasDiabetesOrHeartOrBp && (signalIds.has('dizziness') || signalIds.has('vomiting') || signalIds.has('cough'))) {
+      assessment.triageLevel = 'urgent_clinic';
+      assessment.facility = 'chc_hospital_today';
+      assessment.differentials.unshift({
+        id: 'diff_metabolic_cardiac_risk',
+        nameEn: 'Blood Sugar / Blood Pressure Fluctuation or Silent Cardiac Check',
+        nameHi: 'शुगर, ब्लड प्रेशर या हृदय संबंधी जांच जरूरी',
+        confidenceBand: 'Must Rule Out',
+        matchingCues: [...chronic, ...signals.map((s) => s.labelEn)],
+        requiredTestOrExam: 'Immediate random blood glucose, BP check, and 12-lead ECG at CHC/hospital today.',
+        whyNotDefinitive: 'Patients with diabetes, high BP, or heart history can have atypical or fast-changing symptoms.',
+      });
+    } else if (hasAsthma && (signalIds.has('cough') || signalIds.has('cold_runny'))) {
+      assessment.triageLevel = 'urgent_clinic';
+      assessment.facility = 'chc_hospital_today';
+      assessment.differentials.unshift({
+        id: 'diff_asthma_flare',
+        nameEn: 'Asthma Airway Flare-Up Triggered by Respiratory Infection',
+        nameHi: 'संक्रमण के कारण दमा / सांस नली की सूजन बढ़ने का जोखिम',
+        confidenceBand: 'Must Rule Out',
+        matchingCues: ['Asthma / Breathing', 'Cough / Cold'],
+        requiredTestOrExam: 'Pulse oximeter (SpO2) and chest auscultation at clinic today.',
+        whyNotDefinitive: 'Even a mild cough can trigger silent oxygen drops in asthma patients.',
+      });
+    } else if (hasSickleOrAnemia && (signalIds.has('fever') || signalIds.has('body_ache'))) {
+      assessment.triageLevel = 'urgent_clinic';
+      assessment.facility = 'chc_hospital_today';
+      assessment.differentials.unshift({
+        id: 'diff_sickle_crisis_check',
+        nameEn: 'Anemia / Sickle Cell Fever & Pain Crisis Screening',
+        nameHi: 'सिकल सेल / एनीमिया के साथ संक्रमण या दर्द संकट की जांच',
+        confidenceBand: 'Must Rule Out',
+        matchingCues: ['Sickle Cell / Anemia', 'Fever / Body Ache'],
+        requiredTestOrExam: 'Same-day CBC hemoglobin check and physician hydration review at CHC.',
+        whyNotDefinitive: 'Infections or dehydration with sickle cell trait/disease require prompt clinical supervision.',
+      });
+    } else if (hasKidney && (signalIds.has('burning_urine') || signalIds.has('diarrhea') || signalIds.has('vomiting'))) {
+      assessment.triageLevel = 'urgent_clinic';
+      assessment.facility = 'chc_hospital_today';
+    }
+  }
+
+  if (allergies.length > 0) {
+    assessment.avoidActions.unshift({
+      en: `ALLERGY ALERT: Patient reports allergies to [${allergies.join(', ')}]. Inform the doctor/nurse BEFORE taking any tablet or injection.`,
+      hi: `एलर्जी चेतावनी: मरीज को [${allergies.join(', ')}] से एलर्जी है। किसी भी गोली या इंजेक्शन से पहले डॉक्टर को जरूर बताएं।`,
+    });
+  }
+
   let replyEn = '';
   let replyHi = '';
   if (assessment.triageLevel === 'emergency') {
@@ -831,6 +893,8 @@ export function evaluateClinicalTriage(req: TriageRequest): TriageResponse {
     `Triage Level: ${assessment.triageLevel.toUpperCase()}`,
     `Region: ${greeting.state} (${greeting.greetingRoman})`,
     `Age Group: ${req.patient.ageGroup} | Pregnant: ${req.patient.isPregnant ? 'Yes' : 'No'}`,
+    `Chronic Conditions: ${chronic.length > 0 ? chronic.join(', ') : 'None reported'}`,
+    `Known Allergies: ${allergies.length > 0 ? allergies.join(', ') : 'None reported'}`,
     `Duration: ${durationDays !== null ? `${durationDays} day(s)` : 'Not specified'}`,
     `Detected Signals: ${signals.map((s) => s.labelEn).join(', ') || 'General complaint'}`,
     `Red Flags: ${redFlags.length > 0 ? redFlags.map((r) => r.titleEn).join('; ') : 'None reported'}`,

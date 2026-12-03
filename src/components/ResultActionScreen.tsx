@@ -7,8 +7,11 @@ import {
   Building2,
   Check,
   ClipboardCopy,
+  ExternalLink,
   HeartHandshake,
   Hospital,
+  MapPin,
+  Navigation,
   PhoneCall,
   ShieldAlert,
   Stethoscope,
@@ -17,6 +20,7 @@ import {
 } from 'lucide-react';
 import { CARE_CENTER_DIRECTORY, NATIONAL_HELPLINES, findLanguageOption } from '../../shared/regions';
 import type { LanguageMode, TriageLevel, TriageResponse } from '../../shared/types';
+import { buildGoogleMapsSearchUrl } from '../services/mapsService';
 import { speakAloud, stopSpeaking } from '../services/voiceService';
 
 interface ResultActionScreenProps {
@@ -24,6 +28,7 @@ interface ResultActionScreenProps {
   triage: TriageResponse;
   onBackToChat: () => void;
   onStartNew: () => void;
+  onOpenMapsDirectory: () => void;
 }
 
 const URGENCY_THEME: Record<
@@ -84,6 +89,7 @@ export const ResultActionScreen: React.FC<ResultActionScreenProps> = ({
   triage,
   onBackToChat,
   onStartNew,
+  onOpenMapsDirectory,
 }) => {
   const langOpt = findLanguageOption(language);
   const theme = URGENCY_THEME[triage.triageLevel];
@@ -206,6 +212,30 @@ export const ResultActionScreen: React.FC<ResultActionScreenProps> = ({
           >
             <HeartHandshake className="w-4 h-4" />
             <span>Call ASHA / 104 Health Line</span>
+          </a>
+
+          <button
+            type="button"
+            onClick={onOpenMapsDirectory}
+            className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl border border-[#b7dccd] bg-white hover:bg-[#e6f3ee] text-[#059669] text-sm font-semibold transition-colors cursor-pointer"
+          >
+            <MapPin className="w-4 h-4" />
+            <span>Live Hospital Map</span>
+          </button>
+
+          <a
+            href={buildGoogleMapsSearchUrl(
+              triage.triageLevel === 'emergency'
+                ? `nearest emergency hospital near ${triage.handoffSummary.regionLabel}`
+                : `nearest PHC Ayushman Arogya Mandir hospital near ${triage.handoffSummary.regionLabel}`,
+            )}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl border border-[#dce5df] bg-white hover:border-[#059669] text-[#0F172A] text-sm font-semibold transition-colors"
+          >
+            <Navigation className="w-4 h-4 text-[#059669]" />
+            <span>Google Maps Directions</span>
+            <ExternalLink className="w-3.5 h-3.5 text-[#52635e]" />
           </a>
         </div>
 

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { AuthModal } from './components/AuthModal';
 import { HomeScreen } from './components/HomeScreen';
 import { Navbar, type ScreenStep } from './components/Navbar';
 import { NearbyDirectoryScreen } from './components/NearbyDirectoryScreen';
@@ -6,11 +7,18 @@ import { PlusMembershipModal } from './components/PlusMembershipModal';
 import { ResultActionScreen } from './components/ResultActionScreen';
 import { SettingsModal } from './components/SettingsModal';
 import { TriageChatScreen } from './components/TriageChatScreen';
+import {
+  loadAuthUser,
+  loadFamilyProfiles,
+  saveFamilyProfiles,
+} from './services/authService';
 import { checkBackendHealth, runTriageTurn } from './services/triageClient';
 import { stopSpeaking } from './services/voiceService';
 import type {
+  AuthUser,
   BodyAreaId,
   ChatTurnMessage,
+  FamilyMemberProfile,
   LanguageMode,
   LlmConfigInput,
   PatientProfile,
@@ -23,11 +31,25 @@ export function App(): React.ReactElement {
   const [language, setLanguage] = useState<LanguageMode>('hinglish');
   const [autoSpeak, setAutoSpeak] = useState<boolean>(false);
   const [mobileFrameMode, setMobileFrameMode] = useState<boolean>(false);
-  const [patient, setPatient] = useState<PatientProfile>({
-    ageGroup: 'adult',
-    isPregnant: false,
-    chronicConditions: [],
+
+  const [authUser, setAuthUser] = useState<AuthUser | null>(() => loadAuthUser());
+  const [familyProfiles, setFamilyProfiles] = useState<FamilyMemberProfile[]>(() =>
+    loadFamilyProfiles(),
+  );
+  const [activeProfileId, setActiveProfileId] = useState<string>(
+    () => loadFamilyProfiles()[0]?.id || 'self-default',
+  );
+  const [patient, setPatient] = useState<PatientProfile>(() => {
+    const first = loadFamilyProfiles()[0];
+    return {
+      ageGroup: first?.ageGroup || 'adult',
+      isPregnant: first?.isPregnant || false,
+      chronicConditions: first?.chronicConditions || [],
+      allergies: first?.allergies || [],
+      profileLabel: first?.name || 'Self',
+    };
   });
+
   const [selectedBodyArea, setSelectedBodyArea] = useState<BodyAreaId | null>(null);
   const [sessionId, setSessionId] = useState<string>(() => `am-${Date.now().toString(36)}`);
   const [messages, setMessages] = useState<ChatTurnMessage[]>([]);
@@ -35,6 +57,7 @@ export function App(): React.ReactElement {
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [backendOnline, setBackendOnline] = useState<boolean>(false);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
+  const [authOpen, setAuthOpen] = useState<boolean>(false);
   const [plusModalOpen, setPlusModalOpen] = useState<boolean>(false);
   const [plusModalTab, setPlusModalTab] = useState<'plus' | 'call'>('call');
   const [llmConfig, setLlmConfig] = useState<LlmConfigInput>({ provider: 'none' });
@@ -42,6 +65,43 @@ export function App(): React.ReactElement {
   useEffect(() => {
     checkBackendHealth().then(setBackendOnline).catch(() => setBackendOnline(false));
   }, []);
+
+  const syncProfileSelection = (id: string, list = familyProfiles) => {
+    setActiveProfileId(id);
+    const chosen = list.find((m) => m.id === id) ?? list[0];
+    if (chosen) {
+      setPatient({
+        ageGroup: chosen.ageGroup,
+        isPregnant: chosen.isPregnant,
+        chronicConditions: chosen.chronicConditions,
+        allergies: chosen.allergies,
+        profileLabel: chosen.name,
+      });
+    }
+  };
+
+  const handleUpdateProfiles = (nextList: FamilyMemberProfile[]) => {
+    setFamilyProfiles(nextList);
+    saveFamilyProfiles(nextList);
+    syncProfileSelection(activeProfileId, nextList);
+  };
+
+  const handleChangePatient = (next: PatientProfile) => {
+    setPatient(next);
+    const updated = familyProfiles.map((m) =>
+      m.id === activeProfileId
+        ? {
+            ...m,
+            ageGroup: next.ageGroup,
+            isPregnant: next.isPregnant,
+            chronicConditions: next.chronicConditions,
+            allergies: next.allergies || [],
+          }
+        : m,
+    );
+    setFamilyProfiles(updated);
+    saveFamilyProfiles(updated);
+  };
 
   const submitTurn = async (
     nextMessages: ChatTurnMessage[],
@@ -159,6 +219,9 @@ export function App(): React.ReactElement {
           onToggleMobileFrame={() => setMobileFrameMode((prev) => !prev)}
           onOpenSettings={() => setSettingsOpen(true)}
           onResetSession={handleReset}
+          authUser={authUser}
+          activeProfileLabel={patient.profileLabel || authUser?.displayName || 'Account'}
+          onOpenAuth={() => setAuthOpen(true)}
         />
 
         <div className="flex-1">
@@ -168,8 +231,9 @@ export function App(): React.ReactElement {
               onChangeRegion={setRegionId}
               language={language}
               patient={patient}
-              onChangePatient={setPatient}
+              onChangePatient={handleChangePatient}
               onStartConsultation={handleStartConsultation}
+              onOpenAuth={() => setAuthOpen(true)}
             />
           )}
 
@@ -192,11 +256,16 @@ export function App(): React.ReactElement {
               triage={triage}
               onBackToChat={() => setActiveScreen('triage')}
               onStartNew={handleReset}
+              onOpenMapsDirectory={() => setActiveScreen('directory')}
             />
           )}
 
           {activeScreen === 'directory' && (
-            <NearbyDirectoryScreen onOpenPlusModal={handleOpenPlus} />
+            <NearbyDirectoryScreen
+              regionId={regionId}
+              onChangeRegion={setRegionId}
+              onOpenPlusModal={handleOpenPlus}
+            />
           )}
         </div>
 
@@ -209,6 +278,17 @@ export function App(): React.ReactElement {
           onClose={() => setSettingsOpen(false)}
           llmConfig={llmConfig}
           onSaveConfig={setLlmConfig}
+        />
+
+        <AuthModal
+          isOpen={authOpen}
+          onClose={() => setAuthOpen(false)}
+          user={authUser}
+          onChangeUser={setAuthUser}
+          familyProfiles={familyProfiles}
+          activeProfileId={activeProfileId}
+          onSelectProfile={(id) => syncProfileSelection(id)}
+          onUpdateProfiles={handleUpdateProfiles}
         />
 
         <PlusMembershipModal

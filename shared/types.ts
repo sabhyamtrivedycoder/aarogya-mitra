@@ -48,6 +48,29 @@ export interface PatientProfile {
   ageGroup: AgeGroup;
   isPregnant: boolean;
   chronicConditions: string[];
+  allergies?: string[];
+  profileLabel?: string;
+}
+
+export type AuthProviderKind = 'google' | 'apple' | 'phone' | 'guest';
+
+export interface AuthUser {
+  id: string;
+  provider: AuthProviderKind;
+  displayName: string;
+  contact: string;
+  mode: 'preview' | 'oauth';
+  signedInAtIso: string;
+}
+
+export interface FamilyMemberProfile {
+  id: string;
+  name: string;
+  relation: string;
+  ageGroup: AgeGroup;
+  isPregnant: boolean;
+  chronicConditions: string[];
+  allergies: string[];
 }
 
 export interface StateGreeting {
@@ -194,7 +217,7 @@ export interface CareCenterEntry {
 
 export interface PartnerClinicEntry {
   id: string;
-  city: 'Delhi NCR' | 'Mumbai' | 'Bengaluru' | 'Ranchi' | 'Kolkata' | 'Chennai' | 'Lucknow' | 'Giridih';
+  city: string;
   state: string;
   name: string;
   type: string;
@@ -202,4 +225,6 @@ export interface PartnerClinicEntry {
   services: string[];
   hours: string;
   phone: string;
+  lat: number;
+  lng: number;
 }

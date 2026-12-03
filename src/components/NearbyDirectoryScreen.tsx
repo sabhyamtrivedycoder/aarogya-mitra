@@ -5,41 +5,72 @@ import {
   CalendarCheck,
   CheckCircle2,
   Clock,
+  Compass,
   Crown,
+  ExternalLink,
   MapPin,
+  Navigation,
   PhoneCall,
   Search,
   Sparkles,
   Users,
   Video,
 } from 'lucide-react';
-import { INDIA_PARTNER_CENTERS, NATIONAL_HELPLINES } from '../../shared/regions';
+import {
+  INDIA_PARTNER_CENTERS,
+  NATIONAL_HELPLINES,
+  STATE_GREETINGS,
+  findGreeting,
+} from '../../shared/regions';
+import {
+  buildGoogleMapsDirectionsUrl,
+  buildGoogleMapsEmbedUrl,
+  buildGoogleMapsSearchUrl,
+  haversineKm,
+  requestBrowserLocation,
+  type Coordinates,
+} from '../services/mapsService';
 
 interface NearbyDirectoryScreenProps {
+  regionId: string;
+  onChangeRegion: (id: string) => void;
   onOpenPlusModal: (initialTab: 'plus' | 'call') => void;
 }
 
-const CITY_FILTERS = [
-  'All Cities',
-  'Ranchi',
-  'Giridih',
-  'Delhi NCR',
-  'Mumbai',
-  'Bengaluru',
-  'Kolkata',
-  'Chennai',
-  'Lucknow',
-] as const;
+type FacilitySearchType =
+  | 'Government Hospital & Emergency'
+  | 'Primary Health Centre (PHC / HWC)'
+  | 'Blood Test & Malaria Lab'
+  | 'Jan Aushadhi / Medical Store';
+
+const FACILITY_TYPES: FacilitySearchType[] = [
+  'Government Hospital & Emergency',
+  'Primary Health Centre (PHC / HWC)',
+  'Blood Test & Malaria Lab',
+  'Jan Aushadhi / Medical Store',
+];
 
 export const NearbyDirectoryScreen: React.FC<NearbyDirectoryScreenProps> = ({
+  regionId,
+  onChangeRegion,
   onOpenPlusModal,
 }) => {
+  const activeRegion = findGreeting(regionId);
   const [selectedCity, setSelectedCity] = useState<string>('All Cities');
   const [query, setQuery] = useState<string>('');
+  const [facilityFilter, setFacilityFilter] = useState<FacilitySearchType>(FACILITY_TYPES[0]);
+  const [userCoords, setUserCoords] = useState<Coordinates | null>(null);
+  const [gpsStatus, setGpsStatus] = useState<string | null>(null);
+  const [gpsLoading, setGpsLoading] = useState<boolean>(false);
   const [bookedIds, setBookedIds] = useState<Record<string, 'appointment' | 'info'>>({});
 
+  const cityChoices = useMemo(() => {
+    const unique = Array.from(new Set(INDIA_PARTNER_CENTERS.map((c) => c.city)));
+    return ['All Cities', ...unique];
+  }, []);
+
   const filteredCenters = useMemo(() => {
-    return INDIA_PARTNER_CENTERS.filter((center) => {
+    const list = INDIA_PARTNER_CENTERS.filter((center) => {
       const cityMatch = selectedCity === 'All Cities' || center.city === selectedCity;
       const q = query.trim().toLowerCase();
       const searchMatch =
@@ -50,7 +81,46 @@ export const NearbyDirectoryScreen: React.FC<NearbyDirectoryScreenProps> = ({
         center.services.some((s) => s.toLowerCase().includes(q));
       return cityMatch && searchMatch;
     });
-  }, [selectedCity, query]);
+
+    if (userCoords) {
+      return [...list].sort(
+        (a, b) =>
+          haversineKm(userCoords, { lat: a.lat, lng: a.lng }) -
+          haversineKm(userCoords, { lat: b.lat, lng: b.lng }),
+      );
+    }
+    return list;
+  }, [selectedCity, query, userCoords]);
+
+  const mapSearchArea =
+    selectedCity !== 'All Cities'
+      ? `${selectedCity}, India`
+      : query.trim()
+        ? `${query.trim()}, India`
+        : `${activeRegion.state}, India`;
+
+  const embedMapUrl = buildGoogleMapsEmbedUrl(
+    `${facilityFilter} in ${mapSearchArea}`,
+    userCoords,
+  );
+  const externalMapSearchUrl = buildGoogleMapsSearchUrl(
+    `${facilityFilter} ${userCoords ? '' : `in ${mapSearchArea}`}`.trim(),
+    userCoords,
+  );
+
+  const handleUseGps = async () => {
+    setGpsLoading(true);
+    setGpsStatus(null);
+    try {
+      const coords = await requestBrowserLocation();
+      setUserCoords(coords);
+      setGpsStatus(`GPS locked (${coords.lat}, ${coords.lng}) — showing nearest care & Google Maps directions.`);
+    } catch (err) {
+      setGpsStatus(err instanceof Error ? err.message : 'Unable to fetch GPS location.');
+    } finally {
+      setGpsLoading(false);
+    }
+  };
 
   const handleAction = (id: string, kind: 'appointment' | 'info') => {
     setBookedIds((prev) => ({ ...prev, [id]: kind }));
@@ -58,48 +128,131 @@ export const NearbyDirectoryScreen: React.FC<NearbyDirectoryScreenProps> = ({
 
   return (
     <main className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
-      {/* Header Banner + Quick Filters */}
-      <section className="clinic-card p-6 space-y-4">
+      {/* Google Maps Live Locator Section */}
+      <section className="clinic-card p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#ecfdf5] text-[#059669] border border-[#a7f3d0] text-xs font-semibold">
               <MapPin className="w-3.5 h-3.5" />
-              All-India Directory & Care Access
+              All-India Google Maps Hospital, PHC & Lab Locator
             </span>
             <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#0F172A] mt-2">
-              Nearby Partner Centers & Community Workers
+              Find Nearby Care Anywhere in India
             </h1>
             <p className="text-sm text-[#52635e] mt-1">
-              Find verified diagnostic centers, community clinics, and toll-free care support across Indian cities and districts.
+              Use GPS or choose any Indian state/city to view nearby government PHCs, hospitals, labs, and open turn-by-turn directions in Google Maps.
             </p>
           </div>
+
+          <button
+            type="button"
+            onClick={handleUseGps}
+            disabled={gpsLoading}
+            className="min-h-[46px] px-4 py-2 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer shrink-0"
+          >
+            <Compass className="w-4 h-4" />
+            <span>{gpsLoading ? 'Locating GPS...' : userCoords ? 'Refresh GPS Location' : 'Use My GPS Location'}</span>
+          </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-1">
-          <div className="sm:col-span-5">
-            <select
-              aria-label="Filter by Indian city or state"
-              value={selectedCity}
-              onChange={(e) => setSelectedCity(e.target.value)}
-              className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl border border-[#dce5df] bg-white text-sm font-medium text-[#0F172A] focus:outline-none focus:border-[#059669] cursor-pointer"
+        {gpsStatus && (
+          <p className="text-xs font-medium text-[#065f46] bg-[#ecfdf5] border border-[#a7f3d0] rounded-xl px-3.5 py-2">
+            {gpsStatus}
+          </p>
+        )}
+
+        {/* Facility Type Pills */}
+        <div className="flex flex-wrap gap-2">
+          {FACILITY_TYPES.map((ft) => (
+            <button
+              key={ft}
+              type="button"
+              onClick={() => setFacilityFilter(ft)}
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
+                facilityFilter === ft
+                  ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                  : 'bg-white text-[#41534e] border-[#dce5df] hover:border-[#059669]'
+              }`}
             >
-              {CITY_FILTERS.map((city) => (
-                <option key={city} value={city}>
-                  {city}
+              {ft}
+            </button>
+          ))}
+        </div>
+
+        {/* All 36 State/UT + Hub City + Search Controls */}
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+          <div className="sm:col-span-4">
+            <select
+              aria-label="Select any Indian state or Union Territory"
+              value={regionId}
+              onChange={(e) => {
+                onChangeRegion(e.target.value);
+                setSelectedCity('All Cities');
+                setUserCoords(null);
+              }}
+              className="w-full min-h-[46px] px-3 py-2 rounded-xl border border-[#dce5df] bg-white text-sm font-medium text-[#0F172A] focus:outline-none focus:border-[#059669] cursor-pointer"
+            >
+              {STATE_GREETINGS.map((st) => (
+                <option key={st.id} value={st.id}>
+                  State: {st.state}
                 </option>
               ))}
             </select>
           </div>
 
-          <div className="sm:col-span-7 relative">
+          <div className="sm:col-span-4">
+            <select
+              aria-label="Filter partner city hub"
+              value={selectedCity}
+              onChange={(e) => setSelectedCity(e.target.value)}
+              className="w-full min-h-[46px] px-3 py-2 rounded-xl border border-[#dce5df] bg-white text-sm font-medium text-[#0F172A] focus:outline-none focus:border-[#059669] cursor-pointer"
+            >
+              {cityChoices.map((city) => (
+                <option key={city} value={city}>
+                  Hub: {city}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="sm:col-span-4 relative">
             <Search className="w-4 h-4 text-[#64748b] absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search center, test (Malaria, CBC), or state..."
-              className="w-full min-h-[48px] pl-10 pr-4 py-2.5 rounded-xl border border-[#dce5df] bg-white text-sm text-[#0F172A] focus:outline-none focus:border-[#059669]"
+              placeholder="City, district, or lab test..."
+              className="w-full min-h-[46px] pl-10 pr-4 py-2 rounded-xl border border-[#dce5df] bg-white text-sm text-[#0F172A] focus:outline-none focus:border-[#059669]"
             />
+          </div>
+        </div>
+
+        {/* Live Embedded Google Maps Frame + Open Full Maps CTA */}
+        <div className="rounded-2xl overflow-hidden border border-[#dce5df] bg-[#eef4f1]">
+          <iframe
+            title="Google Maps Nearby Health Centers"
+            src={embedMapUrl}
+            loading="lazy"
+            referrerPolicy="no-referrer-when-downgrade"
+            className="w-full h-64 sm:h-80 border-0"
+          />
+          <div className="px-4 py-3 bg-white border-t border-[#dce5df] flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-[#52635e]">
+              Showing: <strong className="text-[#0F172A]">{facilityFilter}</strong> in{' '}
+              <strong className="text-[#059669]">
+                {userCoords ? `GPS (${userCoords.lat}, ${userCoords.lng})` : mapSearchArea}
+              </strong>
+            </span>
+            <a
+              href={externalMapSearchUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#059669] hover:bg-[#047857] text-white font-semibold transition-colors"
+            >
+              <Navigation className="w-3.5 h-3.5" />
+              <span>Open in Google Maps App</span>
+              <ExternalLink className="w-3 h-3" />
+            </a>
           </div>
         </div>
       </section>
@@ -116,7 +269,7 @@ export const NearbyDirectoryScreen: React.FC<NearbyDirectoryScreenProps> = ({
               Book 1-on-1 Expert Call (Rs 99 / 10 mins)
             </h2>
             <p className="text-xs sm:text-sm text-[#41534e]">
-              Speak directly with a verified primary care nurse or doctor in Hindi, English, or regional languages to review your symptom handoff summary.
+              Speak directly with a verified primary care nurse or doctor in regional languages to review your symptom handoff summary.
             </p>
           </div>
           <button
@@ -160,15 +313,23 @@ export const NearbyDirectoryScreen: React.FC<NearbyDirectoryScreenProps> = ({
         </div>
       </section>
 
-      {/* Partner Centers Grid */}
+      {/* Verified Partner Centers Grid with Maps Directions */}
       <section className="space-y-3">
         <h2 className="font-display text-xl text-[#0F172A]">
-          Verified Partner Centers ({filteredCenters.length})
+          All-India Partner Diagnostic & Community Clinics ({filteredCenters.length})
         </h2>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filteredCenters.map((center) => {
             const actionState = bookedIds[center.id];
+            const distKm = userCoords
+              ? Math.round(haversineKm(userCoords, { lat: center.lat, lng: center.lng }))
+              : null;
+            const directionsHref = buildGoogleMapsDirectionsUrl(
+              `${center.name}, ${center.address}, ${center.city}, ${center.state}`,
+              userCoords,
+            );
+
             return (
               <div
                 key={center.id}
@@ -179,6 +340,7 @@ export const NearbyDirectoryScreen: React.FC<NearbyDirectoryScreenProps> = ({
                     <div>
                       <span className="text-[11px] font-mono-tech text-[#059669] font-semibold">
                         {center.city} • {center.state}
+                        {distKm !== null ? ` • ~${distKm} km` : ''}
                       </span>
                       <h3 className="font-semibold text-base text-[#0F172A] mt-0.5">
                         {center.name}
@@ -188,6 +350,17 @@ export const NearbyDirectoryScreen: React.FC<NearbyDirectoryScreenProps> = ({
                         {center.type}
                       </p>
                     </div>
+
+                    <a
+                      href={directionsHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="Open directions in Google Maps"
+                      className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#ecfdf5] text-[#059669] border border-[#a7f3d0] text-[11px] font-semibold hover:bg-[#059669] hover:text-white transition-colors"
+                    >
+                      <Navigation className="w-3 h-3" />
+                      <span>Maps</span>
+                    </a>
                   </div>
 
                   <p className="text-xs text-[#41534e]">{center.address}</p>
@@ -245,7 +418,7 @@ export const NearbyDirectoryScreen: React.FC<NearbyDirectoryScreenProps> = ({
       <section className="rounded-2xl border border-[#dce5df] bg-white p-5 space-y-3">
         <h3 className="text-sm font-semibold text-[#0F172A] flex items-center gap-2">
           <PhoneCall className="w-4 h-4 text-[#DC2626]" />
-          <span>Always Free Government Health & Emergency Helplines</span>
+          <span>Always Free Government Health & Emergency Helplines (Pan-India)</span>
         </h3>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
           {NATIONAL_HELPLINES.map((line) => (

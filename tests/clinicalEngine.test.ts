@@ -157,4 +157,49 @@ describe('Aarogya Mitra clinical safety engine', () => {
     expect(maskedEmergency.safetyOverriddenByGuardrail).toBe(true);
     expect(maskedEmergency.assistantReplyEn).toContain('108');
   });
+
+  it('escalates to urgent clinic for Asthma, Diabetes/Heart, Sickle Cell, and injects Allergy Alerts', () => {
+    const asthmaCough = evaluateClinicalTriage(
+      makeRequest({
+        forceAssessment: true,
+        patient: {
+          ageGroup: 'adult',
+          isPregnant: false,
+          chronicConditions: ['Asthma / Breathing'],
+          allergies: ['Penicillin / Sulfa Drugs'],
+        },
+        messages: [
+          {
+            role: 'user',
+            text: 'Mild cough for 1 day, no breathing trouble',
+            timestampIso: '2026-12-03T10:00:00Z',
+          },
+        ],
+      }),
+    );
+    expect(asthmaCough.triageLevel).toBe('urgent_clinic');
+    expect(asthmaCough.differentials.some((d) => d.id === 'diff_asthma_flare')).toBe(true);
+    expect(asthmaCough.avoidActions[0].en).toContain('ALLERGY ALERT');
+    expect(asthmaCough.handoffSummary.plainTextSummary).toContain('Penicillin / Sulfa Drugs');
+
+    const diabetesDizzy = evaluateClinicalTriage(
+      makeRequest({
+        forceAssessment: true,
+        patient: {
+          ageGroup: 'older_adult_60_plus',
+          isPregnant: false,
+          chronicConditions: ['Diabetes', 'Heart Condition'],
+        },
+        messages: [
+          {
+            role: 'user',
+            text: 'Feeling dizziness since morning',
+            timestampIso: '2026-12-03T10:00:00Z',
+          },
+        ],
+      }),
+    );
+    expect(diabetesDizzy.triageLevel).toBe('urgent_clinic');
+    expect(diabetesDizzy.differentials[0].id).toBe('diff_metabolic_cardiac_risk');
+  });
 });

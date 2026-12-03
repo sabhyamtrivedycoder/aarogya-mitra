@@ -1,7 +1,7 @@
 import React from 'react';
-import { Monitor, RotateCcw, Settings2, ShieldCheck, Smartphone } from 'lucide-react';
+import { Monitor, RotateCcw, Settings2, ShieldCheck, Smartphone, UserCircle2 } from 'lucide-react';
 import { LANGUAGE_OPTIONS } from '../../shared/regions';
-import type { LanguageMode } from '../../shared/types';
+import type { AuthUser, LanguageMode } from '../../shared/types';
 
 export type ScreenStep = 'home' | 'triage' | 'result' | 'directory';
 
@@ -17,6 +17,9 @@ interface NavbarProps {
   onToggleMobileFrame: () => void;
   onOpenSettings: () => void;
   onResetSession: () => void;
+  authUser: AuthUser | null;
+  activeProfileLabel: string;
+  onOpenAuth: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -31,36 +34,24 @@ export const Navbar: React.FC<NavbarProps> = ({
   onToggleMobileFrame,
   onOpenSettings,
   onResetSession,
+  authUser,
+  activeProfileLabel,
+  onOpenAuth,
 }) => {
   return (
     <header className="sticky top-0 z-30 backdrop-blur-md bg-[#f6f8f5]/90 border-b border-[#dce5df]">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2.5">
-        {/* Custom Leaf + Plus + Pulse Logo */}
+        {/* Official Brand Logo (from uploaded 1.png emblem) */}
         <button
           type="button"
           onClick={() => onSelectScreen('home')}
           className="flex items-center gap-2.5 text-left group cursor-pointer shrink-0"
         >
-          <span className="w-10 h-10 rounded-xl bg-[#059669] flex items-center justify-center shadow-sm group-hover:scale-[1.03] transition-transform">
-            <svg viewBox="0 0 64 64" className="w-7 h-7" fill="none" aria-hidden="true">
-              <path
-                d="M16 44C16 28 27 17 44 17C44 34 33 45 17 45C16.5 45 16.2 44.6 16 44Z"
-                fill="#34d399"
-              />
-              <path
-                d="M30 24V38M23 31H37"
-                stroke="#ffffff"
-                strokeWidth="4.2"
-                strokeLinecap="round"
-              />
-              <path
-                d="M42 12C46.5 12.6 50 16.2 50.5 21M45 8C51 8.8 55.8 13.6 56.5 20"
-                stroke="#d1fae5"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-              />
-            </svg>
-          </span>
+          <img
+            src="./favicon.png"
+            alt="Aarogya Mitra"
+            className="w-10 h-10 rounded-xl shadow-sm group-hover:scale-[1.03] transition-transform object-cover"
+          />
           <div>
             <div className="flex items-center gap-2">
               <span className="font-display text-lg sm:text-xl font-semibold text-[#0F172A] leading-none">
@@ -73,7 +64,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       ? 'Connected to clinical safety server + on-device fallback'
                       : 'Running safely offline with deterministic clinical guardrail'
                   }
-                  className={`hidden lg:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-mono-tech border ${
+                  className={`hidden xl:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-mono-tech border ${
                     backendOnline
                       ? 'bg-[#e6f3ee] text-[#059669] border-[#a7f3d0]'
                       : 'bg-[#fef6e7] text-[#D97706] border-[#fde68a]'
@@ -90,7 +81,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
         </button>
 
-        {/* 4-Screen Progress Nav (hidden inside narrow mobile-frame mode on desktop) */}
+        {/* 4-Screen Progress Nav */}
         {!mobileFrameMode && (
           <nav className="hidden md:flex items-center bg-[#ffffff] border border-[#dce5df] rounded-full p-1 gap-1">
             <button
@@ -141,12 +132,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                   : 'text-[#52635e] hover:text-[#0F172A]'
               }`}
             >
-              4. Directory & Plus
+              4. Maps & Clinics
             </button>
           </nav>
         )}
 
-        {/* Controls */}
+        {/* Right Controls */}
         <div className="flex items-center gap-1.5">
           <select
             aria-label="Select interface and voice language"
@@ -160,6 +151,21 @@ export const Navbar: React.FC<NavbarProps> = ({
               </option>
             ))}
           </select>
+
+          <button
+            type="button"
+            onClick={onOpenAuth}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border text-xs font-semibold transition-colors cursor-pointer ${
+              authUser
+                ? 'bg-[#ecfdf5] text-[#059669] border-[#a7f3d0]'
+                : 'bg-white text-[#0F172A] border-[#dce5df] hover:border-[#059669]'
+            }`}
+          >
+            <UserCircle2 className="w-4 h-4" />
+            <span className="hidden sm:inline">
+              {authUser ? activeProfileLabel : 'Sign In'}
+            </span>
+          </button>
 
           <button
             type="button"
@@ -192,8 +198,12 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
       </div>
 
-      {/* Bottom Compact Nav Strip for Mobile or Mobile-Frame Mode */}
-      <div className={`${mobileFrameMode ? 'flex' : 'flex md:hidden'} px-3 pb-2.5 pt-1 items-center justify-around gap-1 border-t border-[#ebf0ed] bg-white/95 text-[11px]`}>
+      {/* Bottom Compact Nav Strip */}
+      <div
+        className={`${
+          mobileFrameMode ? 'flex' : 'flex md:hidden'
+        } px-3 pb-2.5 pt-1 items-center justify-around gap-1 border-t border-[#ebf0ed] bg-white/95 text-[11px]`}
+      >
         <button
           type="button"
           onClick={() => onSelectScreen('home')}
@@ -238,7 +248,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             activeScreen === 'directory' ? 'bg-[#059669] text-white' : 'text-[#52635e]'
           }`}
         >
-          4. Directory
+          4. Maps
         </button>
       </div>
     </header>
